@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Кружочек с субтитрами</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+  <script type="module" src="/static/player.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header><span class="eyebrow">СЛЫШНО. ВИДНО.</span><h1>Каждое слово<br>рядом.</h1><p class="intro">Кружочек с субтитрами</p></header>
+    <section class="player" aria-label="Видеосообщение">
+      <div class="circle" id="circle">
+        <video id="video" playsinline preload="metadata" disablepictureinpicture disableremoteplayback aria-label="Кружочек"></video>
+        <button class="center-play" id="center-play" type="button" disabled aria-label="Воспроизвести видео"><span aria-hidden="true">▶</span></button>
+      </div>
+      <div class="caption-space"><p id="caption" class="caption" aria-live="off"></p></div>
+      <div class="controls">
+        <button id="play" class="control play-control" type="button" disabled aria-label="Воспроизвести">▶</button>
+        <span id="time" class="time">0:00 / 0:00</span>
+        <input id="seek" type="range" min="0" max="100" step="0.1" value="0" disabled aria-label="Позиция воспроизведения">
+        <button id="speed" class="control speed" type="button" disabled aria-label="Скорость воспроизведения 1">1×</button>
+      </div>
+      <p id="status" class="status" role="status">Загружаем ваш кружочек…</p>
+    </section>
+    <footer>Текст появляется во время просмотра<br>и исчезает на паузе и в конце.</footer>
+  </main>
+</body>
+</html>

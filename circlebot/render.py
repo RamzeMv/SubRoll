@@ -1,0 +1,73 @@
+import math
+import subprocess
+import textwrap
+from pathlib import Path
+
+import av
+import imageio_ffmpeg
+
+SIZE = 512
+
+
+def ass_time(seconds: float) -> str:
+    centiseconds = max(0, int(seconds * 100))
+    return f"{centiseconds // 360000}:{centiseconds // 6000 % 60:02d}:{centiseconds // 100 % 60:02d}.{centiseconds % 100:02d}"
+
+
+def subtitle_text(text: str) -> str:
+    # Do not interpret recognized speech as ASS formatting/control sequences.
+    clean = " ".join(text.replace("\\", "＼").replace("{", "（").replace("}", "）").split())
+    lines = textwrap.wrap(clean, width=28, break_long_words=True, break_on_hyphens=False)
+    return "\\N".join(lines)
+
+
+def write_ass(path: Path, cues: list[dict], duration: float):
+    header = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 512
+PlayResY: 512
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,25,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,80,80,105,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    events = []
+    for cue in cues:
+        start = max(0.12, float(cue["start"]))
+        end = min(float(cue["end"]), max(0, duration - 0.22))
+        text = subtitle_text(cue["text"])
+        if end > start and text:
+            events.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{text}")
+    path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def render_note(folder: Path, cues: list[dict]) -> tuple[Path, int]:
+    folder = folder.resolve()
+    source = folder / "video.mp4"
+    with av.open(str(source)) as video:
+        duration = float(video.duration / av.time_base) if video.duration else 0
+    if not 0 < duration <= 61:
+        raise ValueError("Unsupported video duration")
+    output = folder / "subtitled.mp4"
+    if output.exists():
+        return output, min(60, math.ceil(duration))
+    write_ass(folder / "captions.ass", cues, duration)
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    filters = "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,setsar=1,subtitles=captions.ass"
+    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", "video.mp4",
+               "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters,
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+               "-profile:v", "main", "-level", "3.1", "-r", "30", "-threads", "2",
+               "-c:a", "aac", "-b:a", "96k", "-ac", "1", "-movflags", "+faststart", "-t", "60",
+               "subtitled.tmp.mp4"]
+    try:
+        subprocess.run(command, cwd=folder, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180)
+        (folder / "subtitled.tmp.mp4").replace(output)
+    finally:
+        (folder / "subtitled.tmp.mp4").unlink(missing_ok=True)
+    return output, min(60, math.ceil(duration))
