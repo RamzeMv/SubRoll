@@ -108,6 +108,18 @@ def test_render_uses_faststart_mp4_atoms(rendered_pair):
     assert atoms.index(b"moov") < atoms.index(b"mdat")
 
 
+def test_styled_render_draws_keyword_icons_and_reuses_matching_style(rendered_pair):
+    _, folder, _, _, _, _ = rendered_pair
+    cues = [{"start": 0, "end": 1.5, "text": "Деньги и время"}]
+    style = dict(font="mono", color="yellow", position="top", emoji=True)
+    decorated, _ = render_note(folder, cues, style)
+    plain, _ = render_note(folder, cues, dict(style, emoji=False))
+    assert decorated != plain
+    diff = np.abs(frames(decorated)[20].astype(float) - frames(plain)[20])
+    assert diff[76:101, 230:280].mean() > 10
+    assert render_note(folder, cues, style)[0] == decorated
+
+
 def frames(path):
     with av.open(str(path)) as container:
         return [frame.to_ndarray(format="rgb24") for frame in container.decode(video=0)]

@@ -33,7 +33,7 @@ async def main():
                 raise ValueError("DEV_TUNNEL requires PORT=8080")
             tunnel_task = asyncio.create_task(run_dev_tunnel(bot, store, origin))
         dispatcher = create_dispatcher(config, store, transcriber, origin)
-        await dispatcher.start_polling(bot, allowed_updates=["message"], tasks_concurrency_limit=8)
+        await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types(), tasks_concurrency_limit=8)
     finally:
         if tunnel_task:
             tunnel_task.cancel()

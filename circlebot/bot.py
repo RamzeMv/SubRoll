@@ -8,6 +8,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo, ReplyParameters
 from .render import render_note
+from .styles import StyleSettings, style_router
 
 MAX_BYTES = 20 * 1024 * 1024
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ def create_dispatcher(config, store, transcriber, origin=None):
     processing = asyncio.Semaphore(1)
     queued_users = set()
     native = getattr(config, "output_mode", "video_note") == "video_note"
+    settings = StyleSettings(store.root / "styles.sqlite3") if native else None
 
     def allowed(message):
         return message.chat.type == "private" and message.from_user and (
@@ -39,7 +41,7 @@ def create_dispatcher(config, store, transcriber, origin=None):
             return
         if native:
             await message.answer(
-                "Пришлите записанный кружочек — верну обычный кружочек с субтитрами в нижней части видео. "
+                "Пришлите кружочек — верну его с субтитрами. /style открывает выбор шрифта, цвета, позиции и эмодзи. "
                 "Смотреть можно прямо в чате и пересылать в канал.\n\n"
                 "Субтитры встроены в изображение: на паузе текст остаётся на кадре. "
                 f"Записи хранятся {config.retention_hours:g} ч. /latest — последний результат, /delete — удалить записи с сервера."
@@ -96,7 +98,7 @@ def create_dispatcher(config, store, transcriber, origin=None):
                 try:
                     async with processing:
                         metadata = store.get(media_id)
-                        path, duration = await asyncio.to_thread(render_note, store.directory(media_id), metadata["segments"])
+                        path, duration = await asyncio.to_thread(render_note, store.directory(media_id), metadata["segments"], settings.get(user_id))
                         await message.answer_video_note(FSInputFile(path), duration=duration, length=512)
                 finally:
                     queued_users.discard(user_id)
@@ -139,7 +141,7 @@ def create_dispatcher(config, store, transcriber, origin=None):
                 saved = True
                 if native:
                     await status.edit_text("Добавляю субтитры в кружочек…")
-                    output, duration = await asyncio.to_thread(render_note, folder, cues)
+                    output, duration = await asyncio.to_thread(render_note, folder, cues, settings.get(user))
                     await message.answer_video_note(
                         FSInputFile(output), duration=duration, length=512,
                         reply_parameters=ReplyParameters(message_id=message.message_id),
@@ -179,5 +181,7 @@ def create_dispatcher(config, store, transcriber, origin=None):
             await message.answer("Пришлите именно видеосообщение-кружочек. Справка: /help")
 
     dispatcher = Dispatcher()
+    if native:
+        dispatcher.include_router(style_router(settings, config))
     dispatcher.include_router(router)
     return dispatcher
